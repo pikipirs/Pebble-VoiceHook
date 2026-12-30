@@ -20,7 +20,7 @@ var Contract = {
   // RESPONSE is 1 when MESSAGE is the server's own reply, so the watch can keep it on screen longer.
   // The phone app only passes ok/text/refreshed/code/message back from an action, so the reply text starts
   // with RESPONSE_MARKER; the relay strips it and sets RESPONSE. A server reply never starts with this.
-  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
+  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE', 'SKIP_CONFIRMATION'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
   // The watch's buffers hold bytes, so LABEL and MESSAGE_MAX are counted in UTF-8 bytes, not characters.
   utf8Bytes: function (text) {
     var n = 0;
@@ -197,7 +197,9 @@ function cleanConfig(message, previous) {
   }
   // Show the server's reply on the watch instead of "Sent to <host>". Off unless the page asks for it.
   var showResponse = message.showResponse === true;
-  return { config: { v: 2, destinations: destinations, noteDestination: noteDestination, commands: commands, labels: labels, showResponse: showResponse } };
+  // Send the note as soon as the phone returns the transcription, without the accept/reject dialog.
+  var skipConfirmation = message.skipConfirmation === true;
+  return { config: { v: 2, destinations: destinations, noteDestination: noteDestination, commands: commands, labels: labels, showResponse: showResponse, skipConfirmation: skipConfirmation } };
 }
 
 // The request for a message or button command, as { url, options }. extraHeaders is optional.
@@ -233,7 +235,7 @@ function migrate(stored) {
   if (stored && stored.v === 2 && Array.isArray(stored.destinations)) return stored;
   if (stored && stored.url) {
     var destination = { id: 'main', name: 'Webhook', url: stored.url, host: stored.host, https: stored.https, headers: stored.headers || [], format: stored.format || 'json', field: stored.field || 'text' };
-    return { v: 2, destinations: [destination], noteDestination: 'main', commands: {}, labels: { up: '', down: '' }, showResponse: false };
+    return { v: 2, destinations: [destination], noteDestination: 'main', commands: {}, labels: { up: '', down: '' }, showResponse: false, skipConfirmation: false };
   }
   return null;
 }
@@ -329,6 +331,7 @@ function summary(config) {
     commands: config ? summarizeCommands(config.commands) : {},
     labels: config && config.labels ? config.labels : { up: '', down: '' },
     showResponse: !!(config && config.showResponse),
+    skipConfirmation: !!(config && config.skipConfirmation),
   };
 }
 
@@ -363,11 +366,11 @@ async function runAction(req) {
     var sent = await deliver(findDestination(current, entry.destination), 'command', entry.command, 'Sent ' + entry.command, entry.headers);
     return sent.ok ? { ok: true, text: sent.message } : failure(sent);
   }
-  // Used by the watchapp to show the user's own reminders next to the Up and Down buttons.
+  // Used by the watchapp to show the user's reminders and its dictation behaviour.
   if (req.action === 'get_labels') {
     var stored = await loadConfig();
     var labels = stored && stored.labels ? stored.labels : { up: '', down: '' };
-    return { ok: true, text: JSON.stringify({ up: labels.up, down: labels.down, configured: !!stored }) };
+    return { ok: true, text: JSON.stringify({ up: labels.up, down: labels.down, configured: !!stored, skipConfirmation: !!(stored && stored.skipConfirmation) }) };
   }
   console.error('Unsupported action: ' + req.action);
   return { ok: false, code: 'PLUGIN_UNAVAILABLE', message: 'Unsupported ' + PRODUCT + ' action.' };

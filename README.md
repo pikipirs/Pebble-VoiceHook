@@ -21,6 +21,7 @@ Get it on the Pebble appstore: [VoiceHook](https://apps.rePebble.com/1852e4511e1
 - **Voice notes.** Select starts dictation; the text is sent as JSON or plain text.
 - **Server replies on the watch.** Optionally show the webhook's plain-text response instead of the usual
   confirmation. A failed request shows `Error 500` and so on.
+- **One-tap notes.** Optionally skip the transcription confirmation and send as soon as the phone returns the text.
 - **Six button commands.** Up and Down, each as a press, a double press or a hold, each to the webhook you pick, with
   optional extra headers.
 - **Several webhooks**, each with its own URL, headers and format.

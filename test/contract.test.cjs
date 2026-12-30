@@ -84,13 +84,14 @@ test('the relay tells the watch when the message is the server reply', async () 
   assert.strictEqual(normal.replies[0].RESPONSE, 0);
 });
 
-test('on launch the relay tells the watch the reminders and whether anything is set up', async () => {
-  const configured = runRelay({ ok: true, text: JSON.stringify({ up: 'Lights', down: '', configured: true }) });
+test('on launch the relay tells the watch the reminders, setup state and dictation setting', async () => {
+  const configured = runRelay({ ok: true, text: JSON.stringify({ up: 'Lights', down: '', configured: true, skipConfirmation: true }) });
   await configured.ready();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(configured.replies[0])), { UP_LABEL: 'Lights', DOWN_LABEL: '', CONFIGURED: 1 });
-  const fresh = runRelay({ ok: true, text: JSON.stringify({ up: '', down: '', configured: false }) });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(configured.replies[0])), { UP_LABEL: 'Lights', DOWN_LABEL: '', CONFIGURED: 1, SKIP_CONFIRMATION: 1 });
+  const fresh = runRelay({ ok: true, text: JSON.stringify({ up: '', down: '', configured: false, skipConfirmation: false }) });
   await fresh.ready();
   assert.strictEqual(fresh.replies[0].CONFIGURED, 0);
+  assert.strictEqual(fresh.replies[0].SKIP_CONFIRMATION, 0);
   for (const key of Object.keys(configured.replies[0])) assert.ok(Contract.WIRE.KEYS.includes(key), key);
 });
 

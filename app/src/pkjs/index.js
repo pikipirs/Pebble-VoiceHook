@@ -19,7 +19,7 @@ var Contract = {
   // RESPONSE is 1 when MESSAGE is the server's own reply, so the watch can keep it on screen longer.
   // The phone app only passes ok/text/refreshed/code/message back from an action, so the reply text starts
   // with RESPONSE_MARKER; the relay strips it and sets RESPONSE. A server reply never starts with this.
-  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
+  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE', 'SKIP_CONFIRMATION'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
   // The watch's buffers hold bytes, so LABEL and MESSAGE_MAX are counted in UTF-8 bytes, not characters.
   utf8Bytes: function (text) {
     var n = 0;
@@ -69,7 +69,7 @@ Pebble.addEventListener('ready', function () {
   Pebble.invokeAction({ plugin: PLUGIN_UUID, action: 'get_labels', args: {} }).then(function (result) {
     if (!result.ok) return;
     var labels = JSON.parse(result.text);
-    Pebble.sendAppMessage({ UP_LABEL: labels.up || '', DOWN_LABEL: labels.down || '', CONFIGURED: labels.configured ? 1 : 0 }, function () {}, function () {});
+    Pebble.sendAppMessage({ UP_LABEL: labels.up || '', DOWN_LABEL: labels.down || '', CONFIGURED: labels.configured ? 1 : 0, SKIP_CONFIRMATION: labels.skipConfirmation ? 1 : 0 }, function () {}, function () {});
   }, function (error) {
     console.error('get_labels failed: ' + (error && error.name));
   });

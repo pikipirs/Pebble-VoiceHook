@@ -89,21 +89,28 @@ test('labels are linked to their inputs', async () => {
   assert.deepStrictEqual(unlabeled.map((i) => i.outerHTML.slice(0, 60)), []);
 });
 
-test('the show-response checkbox is watchapp-only and its choice is saved', async () => {
+test('the note checkboxes are watchapp-only and their choices are saved', async () => {
   const standalone = await start();
   assert.strictEqual(standalone.document.getElementById('showResponseRow').hidden, true);
+  assert.strictEqual(standalone.document.getElementById('skipConfirmationRow').hidden, true);
 
   const t = await start({ watchapp: true });
   assert.strictEqual(t.document.getElementById('showResponseRow').hidden, false);
+  assert.strictEqual(t.document.getElementById('skipConfirmationRow').hidden, false);
   await fillBasic(t, 'https://x.test/h');
-  const box = t.document.getElementById('showResponse');
-  box.checked = true;
-  box.dispatchEvent(new t.window.Event('change', { bubbles: true }));
+  for (const id of ['showResponse', 'skipConfirmation']) {
+    const box = t.document.getElementById(id);
+    box.checked = true;
+    box.dispatchEvent(new t.window.Event('change', { bubbles: true }));
+  }
   await t.click(t.document.querySelector('#save'));
-  assert.strictEqual(JSON.parse(t.store['webhook.config.v2']).showResponse, true);
+  const saved = JSON.parse(t.store['webhook.config.v2']);
+  assert.strictEqual(saved.showResponse, true);
+  assert.strictEqual(saved.skipConfirmation, true);
 
   const again = await start({ watchapp: true, store: t.store });
   assert.strictEqual(again.document.getElementById('showResponse').checked, true);
+  assert.strictEqual(again.document.getElementById('skipConfirmation').checked, true);
 });
 
 const Contract = require('../src/contract.js');

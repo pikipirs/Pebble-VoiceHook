@@ -139,6 +139,10 @@
         <label for="showResponse" class="check"><input id="showResponse" type="checkbox"> Show the server's response on the watch</label>
         <p class="hint">When the server answers 2xx, its plain-text reply replaces "Sent to …". Other statuses show "Error 500" and so on.</p>
       </div>
+      <div id="skipConfirmationRow" hidden>
+        <label for="skipConfirmation" class="check"><input id="skipConfirmation" type="checkbox"> Skip the transcription confirmation</label>
+        <p class="hint">Send the note as soon as the phone returns the text. You won't be able to edit or reject it first.</p>
+      </div>
     </section>
 
     <section id="commandsSection">
@@ -188,7 +192,7 @@ var Contract = {
   // RESPONSE is 1 when MESSAGE is the server's own reply, so the watch can keep it on screen longer.
   // The phone app only passes ok/text/refreshed/code/message back from an action, so the reply text starts
   // with RESPONSE_MARKER; the relay strips it and sets RESPONSE. A server reply never starts with this.
-  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
+  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE', 'SKIP_CONFIRMATION'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
   // The watch's buffers hold bytes, so LABEL and MESSAGE_MAX are counted in UTF-8 bytes, not characters.
   utf8Bytes: function (text) {
     var n = 0;
@@ -227,6 +231,7 @@ var Contract = {
     var destinationsBox = document.getElementById('destinations');
     var noteSelect = document.getElementById('noteDestination');
     var showResponse = document.getElementById('showResponse');
+    var skipConfirmation = document.getElementById('skipConfirmation');
     var commandsUp = document.getElementById('commandsUp');
     var commandsDown = document.getElementById('commandsDown');
     var labelUp = document.getElementById('labelUp');
@@ -654,6 +659,7 @@ var Contract = {
       labelUp.value = (state.labels && state.labels.up) || '';
       labelDown.value = (state.labels && state.labels.down) || '';
       showResponse.checked = !!state.showResponse;
+      skipConfirmation.checked = !!state.skipConfirmation;
       firstRun.hidden = !!state.configured;
       markClean();
       var insecure = state.insecure || [];
@@ -670,6 +676,7 @@ var Contract = {
       document.getElementById('reminderDown').hidden = !HAS_WATCHAPP;
       document.getElementById('reminderHint').hidden = !HAS_WATCHAPP;
       document.getElementById('showResponseRow').hidden = !HAS_WATCHAPP;
+      document.getElementById('skipConfirmationRow').hidden = !HAS_WATCHAPP;
       if (!HAS_WATCHAPP) {
         document.getElementById('noteHint').textContent = 'Used by any app that sends a note through this plugin.';
         document.getElementById('commandsHint').textContent = 'Fixed commands that watch apps can send through this plugin. Leave one empty to turn it off.';
@@ -746,7 +753,7 @@ var Contract = {
       setBusy(true);
       setStatus('Saving…');
       try {
-        var result = await send({ type: Contract.MESSAGES.SAVE, destinations: readDestinations(), noteDestination: noteSelect.value, commands: readCommands(), labels: { up: labelUp.value, down: labelDown.value }, showResponse: showResponse.checked });
+        var result = await send({ type: Contract.MESSAGES.SAVE, destinations: readDestinations(), noteDestination: noteSelect.value, commands: readCommands(), labels: { up: labelUp.value, down: labelDown.value }, showResponse: showResponse.checked, skipConfirmation: skipConfirmation.checked });
         if (result.error) { applyError(result); setStatus(result.error, 'error'); return; }
         var openIds = Array.prototype.filter.call(destinationsBox.children, function (c) { return c.open; }).map(function (c) { return c.dataset.id; });
         showState(result);

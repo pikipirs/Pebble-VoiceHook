@@ -114,12 +114,14 @@ test('settings that point at a removed webhook give an error instead of throwing
   assert.strictEqual(t.fetches.length, 0);
 });
 
-test('the watch can ask for the button reminders', async () => {
+test('the watch can ask for the button reminders and its dictation setting', async () => {
   const t = await configured();
   const result = await t.action({ action: 'get_labels', args: {} });
-  assert.deepStrictEqual(JSON.parse(result.text), { up: 'Lights', down: '', configured: true });
+  assert.deepStrictEqual(JSON.parse(result.text), { up: 'Lights', down: '', configured: true, skipConfirmation: false });
+  const skipping = await configured({}, { skipConfirmation: true });
+  assert.strictEqual(JSON.parse((await skipping.action({ action: 'get_labels', args: {} })).text).skipConfirmation, true);
   const empty = await start();
-  assert.deepStrictEqual(JSON.parse((await empty.action({ action: 'get_labels', args: {} })).text), { up: '', down: '', configured: false });
+  assert.deepStrictEqual(JSON.parse((await empty.action({ action: 'get_labels', args: {} })).text), { up: '', down: '', configured: false, skipConfirmation: false });
 });
 
 test('each sending action answers at most one request a second', async () => {

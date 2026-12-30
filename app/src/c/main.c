@@ -58,6 +58,8 @@ static bool s_dictating = false;
 static bool s_sending_voice = false;
 // The phone says nothing is set up yet, so recording or sending would only fail.
 static bool s_setup_needed = false;
+// Send the note as soon as the phone returns the transcription, without the accept/reject dialog.
+static bool s_skip_confirmation = false;
 static time_t s_anim_start_s;
 static uint16_t s_anim_start_ms;
 static char s_message[WIRE_MESSAGE_MAX + 1];
@@ -415,6 +417,7 @@ static void prv_frame(void *data) {
     // The microphone has reached the recording position: now listen.
     if (!s_dictating) {
       s_dictating = true;
+      dictation_session_enable_confirmation(s_dictation, !s_skip_confirmation);
       dictation_session_start(s_dictation);
     }
     return;
@@ -515,10 +518,12 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
   Tuple *up = dict_find(iter, MESSAGE_KEY_UP_LABEL);
   Tuple *down = dict_find(iter, MESSAGE_KEY_DOWN_LABEL);
   Tuple *configured = dict_find(iter, MESSAGE_KEY_CONFIGURED);
+  Tuple *skip = dict_find(iter, MESSAGE_KEY_SKIP_CONFIRMATION);
   if (configured) {
     s_setup_needed = configured->value->int32 == 0;
     layer_mark_dirty(s_canvas);
   }
+  if (skip) s_skip_confirmation = skip->value->int32 != 0;
   if (up || down) {
     prv_store_label(up, s_up_label, PersistUpLabel);
     prv_store_label(down, s_down_label, PersistDownLabel);
