@@ -23,7 +23,7 @@ async function start(options) {
   global.fetch = async (url, init) => {
     fetches.push({ url, options: init });
     if (options.fetchError) { const error = new Error('stubbed'); error.name = options.fetchError; throw error; }
-    return { status: options.status || 200 };
+    return { status: options.status || 200, text: async () => (options.body === undefined ? '' : options.body) };
   };
   const pluginPath = require.resolve('../src/plugin/index.js');
   delete require.cache[pluginPath];

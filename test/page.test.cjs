@@ -89,6 +89,23 @@ test('labels are linked to their inputs', async () => {
   assert.deepStrictEqual(unlabeled.map((i) => i.outerHTML.slice(0, 60)), []);
 });
 
+test('the show-response checkbox is watchapp-only and its choice is saved', async () => {
+  const standalone = await start();
+  assert.strictEqual(standalone.document.getElementById('showResponseRow').hidden, true);
+
+  const t = await start({ watchapp: true });
+  assert.strictEqual(t.document.getElementById('showResponseRow').hidden, false);
+  await fillBasic(t, 'https://x.test/h');
+  const box = t.document.getElementById('showResponse');
+  box.checked = true;
+  box.dispatchEvent(new t.window.Event('change', { bubbles: true }));
+  await t.click(t.document.querySelector('#save'));
+  assert.strictEqual(JSON.parse(t.store['webhook.config.v2']).showResponse, true);
+
+  const again = await start({ watchapp: true, store: t.store });
+  assert.strictEqual(again.document.getElementById('showResponse').checked, true);
+});
+
 const Contract = require('../src/contract.js');
 
 test('a reserved JSON field name and an over-long command mark their fields', async () => {

@@ -74,6 +74,16 @@ test('the phone relay sends notes, rejects unknown requests, and shortens long r
   for (const reply of relay.replies) for (const key of Object.keys(reply)) assert.ok(Contract.WIRE.KEYS.includes(key), key);
 });
 
+test('the relay tells the watch when the message is the server reply', async () => {
+  const reply = runRelay({ ok: true, text: Contract.WIRE.RESPONSE_MARKER + 'Saved' });
+  await reply.send({ TEXT: 'hi' });
+  assert.strictEqual(reply.replies[0].RESPONSE, 1);
+  assert.strictEqual(reply.replies[0].MESSAGE, 'Saved');
+  const normal = runRelay({ ok: true, text: 'Sent to x.test.' });
+  await normal.send({ TEXT: 'hi' });
+  assert.strictEqual(normal.replies[0].RESPONSE, 0);
+});
+
 test('on launch the relay tells the watch the reminders and whether anything is set up', async () => {
   const configured = runRelay({ ok: true, text: JSON.stringify({ up: 'Lights', down: '', configured: true }) });
   await configured.ready();

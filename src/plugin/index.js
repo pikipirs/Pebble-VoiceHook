@@ -17,7 +17,10 @@ var Contract = {
     { id: 'down_double', button: 'down', gesture: 'double press', wire: 5 },
     { id: 'down_hold', button: 'down', gesture: 'hold', wire: 6 },
   ],
-  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90 },
+  // RESPONSE is 1 when MESSAGE is the server's own reply, so the watch can keep it on screen longer.
+  // The phone app only passes ok/text/refreshed/code/message back from an action, so the reply text starts
+  // with RESPONSE_MARKER; the relay strips it and sets RESPONSE. A server reply never starts with this.
+  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
   // The watch's buffers hold bytes, so LABEL and MESSAGE_MAX are counted in UTF-8 bytes, not characters.
   utf8Bytes: function (text) {
     var n = 0;
@@ -192,7 +195,9 @@ function cleanConfig(message, previous) {
     var badLabel = Contract.utf8Bytes(labels.up) > Contract.LIMITS.LABEL || /[\u0000-\u001f]/.test(labels.up) ? Contract.FIELDS.UP : Contract.FIELDS.DOWN;
     return { error: 'A button reminder can be up to ' + Contract.LIMITS.LABEL + ' letters. Accented letters and emoji take more room.', target: { kind: Contract.TARGETS.LABEL, field: badLabel } };
   }
-  return { config: { v: 2, destinations: destinations, noteDestination: noteDestination, commands: commands, labels: labels } };
+  // Show the server's reply on the watch instead of "Sent to <host>". Off unless the page asks for it.
+  var showResponse = message.showResponse === true;
+  return { config: { v: 2, destinations: destinations, noteDestination: noteDestination, commands: commands, labels: labels, showResponse: showResponse } };
 }
 
 // The request for a message or button command, as { url, options }. extraHeaders is optional.
@@ -228,7 +233,7 @@ function migrate(stored) {
   if (stored && stored.v === 2 && Array.isArray(stored.destinations)) return stored;
   if (stored && stored.url) {
     var destination = { id: 'main', name: 'Webhook', url: stored.url, host: stored.host, https: stored.https, headers: stored.headers || [], format: stored.format || 'json', field: stored.field || 'text' };
-    return { v: 2, destinations: [destination], noteDestination: 'main', commands: {}, labels: { up: '', down: '' } };
+    return { v: 2, destinations: [destination], noteDestination: 'main', commands: {}, labels: { up: '', down: '' }, showResponse: false };
   }
   return null;
 }
@@ -259,14 +264,26 @@ async function permissionState(host) {
 }
 
 // Sends a note or command and says what happened: { ok, status, message }. Never throws.
-async function deliver(destination, kind, value, doneText, extraHeaders) {
+// With showResponse, a 2xx reply's plain-text body becomes the message, and other statuses read "Error <code>".
+async function deliver(destination, kind, value, doneText, extraHeaders, showResponse) {
   if (!destination) return { ok: false, status: 0, message: 'That webhook was removed. Choose another in the ' + PRODUCT + ' settings.' };
   var request = buildRequest(destination, kind, value, new Date(), extraHeaders);
   console.log(PRODUCT + ' sending to ' + destination.host + ' with headers (name, value length): ' + Object.keys(request.options.headers).map(function (name) { return name + ' ' + String(request.options.headers[name]).length; }).join(', '));
   try {
     var response = await fetch(request.url, request.options);
     if (response.status >= 200 && response.status < 300) {
+      if (showResponse) {
+        var body = '';
+        try { body = await response.text(); } catch (e) { body = ''; }
+        // An empty reply falls back to the usual confirmation rather than a blank screen.
+        if (body && body.trim()) {
+          return { ok: true, status: response.status, message: Contract.WIRE.RESPONSE_MARKER + Contract.clipBytes(body, Contract.WIRE.MESSAGE_MAX) };
+        }
+      }
       return { ok: true, status: response.status, message: doneText || 'Sent to ' + destination.host + '.' };
+    }
+    if (showResponse) {
+      return { ok: false, status: response.status, message: 'Error ' + response.status };
     }
     if (response.status === 401 || response.status === 403) {
       return { ok: false, status: response.status, message: destination.host + ' rejected the request (' + response.status + '). Check your headers in the ' + PRODUCT + ' settings.' };
@@ -311,6 +328,7 @@ function summary(config) {
     noteDestination: config ? config.noteDestination : '',
     commands: config ? summarizeCommands(config.commands) : {},
     labels: config && config.labels ? config.labels : { up: '', down: '' },
+    showResponse: !!(config && config.showResponse),
   };
 }
 
@@ -332,7 +350,7 @@ async function runAction(req) {
     var config = await loadConfig();
     if (!config) return { ok: false, code: 'AUTH_REQUIRED', message: SETUP_FIRST };
     if (tooFast('send_message')) return TOO_FAST;
-    var result = await deliver(findDestination(config, config.noteDestination), 'text', text);
+    var result = await deliver(findDestination(config, config.noteDestination), 'text', text, null, null, config.showResponse);
     return result.ok ? { ok: true, text: result.message } : failure(result);
   }
   if (req.action === 'send_command') {

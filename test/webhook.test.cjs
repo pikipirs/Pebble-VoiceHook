@@ -62,6 +62,12 @@ test('cleanConfig defaults, destinations and commands', () => {
   assert.ok(cleanConfig({ destinations: [], labels: { up: 'x'.repeat(25) } }).error);
 });
 
+test('showing the server response is off by default and only a real true turns it on', () => {
+  assert.strictEqual(save({ destinations: [dest()] }).showResponse, false);
+  assert.strictEqual(save({ destinations: [dest()], showResponse: true }).showResponse, true);
+  assert.strictEqual(save({ destinations: [dest()], showResponse: 'yes' }).showResponse, false);
+});
+
 test('a reference to a webhook that does not exist is an error, not repaired', () => {
   const unknownNote = cleanConfig({ destinations: [dest()], noteDestination: 'nope' });
   assert.deepStrictEqual(unknownNote.target, { kind: 'note', field: 'destination' });
@@ -141,6 +147,7 @@ test('migrate upgrades version 0.1 settings and passes version 2 through', () =>
   const moved = migrate(old);
   assert.strictEqual(moved.destinations[0].url, old.url);
   assert.strictEqual(moved.noteDestination, moved.destinations[0].id);
+  assert.strictEqual(moved.showResponse, false);
   const v2 = { v: 2, destinations: [], noteDestination: '', commands: {} };
   assert.strictEqual(migrate(v2), v2);
   assert.strictEqual(migrate(null), null);

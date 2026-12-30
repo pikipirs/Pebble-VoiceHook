@@ -12,9 +12,9 @@ const settings = (extra) => ({
   ...extra,
 });
 
-async function configured(options) {
+async function configured(options, extra) {
   const t = await start(options);
-  const saved = await t.window.Pebble.sendMessage('plugin', settings());
+  const saved = await t.window.Pebble.sendMessage('plugin', settings(extra));
   assert.ok(!saved.error, saved.error);
   return t;
 }
@@ -25,6 +25,40 @@ test('a note and a command that the receiver accepts', async () => {
   assert.deepStrictEqual(JSON.parse(t.fetches[0].options.body).text, 'buy milk');
   assert.deepStrictEqual(await t.action({ action: 'send_command', args: { slot: 'up_single' } }), { ok: true, text: 'Sent lights_off' });
   assert.strictEqual(JSON.parse(t.fetches[1].options.body).command, 'lights_off');
+});
+
+test('the server reply replaces the note confirmation when the option is on', async () => {
+  const t = await configured({ body: 'Saved to inbox' }, { showResponse: true });
+  assert.deepStrictEqual(await t.action({ action: 'send_message', args: { text: 'hi' } }),
+    { ok: true, text: '\u0001Saved to inbox' });
+});
+
+test('an empty reply falls back to the usual confirmation', async () => {
+  const t = await configured({ body: '   ' }, { showResponse: true });
+  assert.deepStrictEqual(await t.action({ action: 'send_message', args: { text: 'hi' } }),
+    { ok: true, text: 'Sent to x.test.' });
+});
+
+test('a long reply is clipped to what the watch can hold', async () => {
+  const Contract = require('../src/contract.js');
+  const t = await configured({ body: 'x'.repeat(200) }, { showResponse: true });
+  const result = await t.action({ action: 'send_message', args: { text: 'hi' } });
+  assert.strictEqual(result.text.charAt(0), Contract.WIRE.RESPONSE_MARKER);
+  assert.strictEqual(result.text.length, Contract.WIRE.MESSAGE_MAX + 1);
+});
+
+test('a failed reply reads Error <status> when the option is on', async () => {
+  for (const status of [401, 500]) {
+    const t = await configured({ status }, { showResponse: true });
+    assert.deepStrictEqual(await t.action({ action: 'send_message', args: { text: 'hi' } }),
+      { ok: false, code: status === 401 ? 'AUTH_REQUIRED' : 'UNKNOWN', message: 'Error ' + status });
+  }
+});
+
+test('button commands keep their own confirmation when the option is on', async () => {
+  const t = await configured({ body: 'Saved' }, { showResponse: true });
+  assert.deepStrictEqual(await t.action({ action: 'send_command', args: { slot: 'up_single' } }),
+    { ok: true, text: 'Sent lights_off' });
 });
 
 test('the receiver says no: 401, 403 and other statuses map to the right error', async () => {

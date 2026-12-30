@@ -16,7 +16,10 @@ var Contract = {
     { id: 'down_double', button: 'down', gesture: 'double press', wire: 5 },
     { id: 'down_hold', button: 'down', gesture: 'hold', wire: 6 },
   ],
-  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90 },
+  // RESPONSE is 1 when MESSAGE is the server's own reply, so the watch can keep it on screen longer.
+  // The phone app only passes ok/text/refreshed/code/message back from an action, so the reply text starts
+  // with RESPONSE_MARKER; the relay strips it and sets RESPONSE. A server reply never starts with this.
+  WIRE: { KEYS: ['TEXT', 'SLOT', 'RESULT', 'MESSAGE', 'UP_LABEL', 'DOWN_LABEL', 'CONFIGURED', 'RESPONSE'], RESULT_OK: 1, RESULT_FAIL: 0, MESSAGE_MAX: 90, RESPONSE_MARKER: '\u0001' },
   // The watch's buffers hold bytes, so LABEL and MESSAGE_MAX are counted in UTF-8 bytes, not characters.
   utf8Bytes: function (text) {
     var n = 0;
@@ -49,8 +52,14 @@ var Contract = {
 var SLOT_BY_WIRE = {};
 Contract.SLOTS.forEach(function (slot) { SLOT_BY_WIRE[slot.wire] = slot.id; });
 
-function reply(ok, message) {
-  Pebble.sendAppMessage({ RESULT: ok ? Contract.WIRE.RESULT_OK : Contract.WIRE.RESULT_FAIL, MESSAGE: Contract.clipBytes(String(message || ''), Contract.WIRE.MESSAGE_MAX) }, function () {}, function () {
+function reply(ok, message, response) {
+  var text = String(message || '');
+  // The phone app drops extra action-result fields, so the plugin marks a server reply inside the text.
+  if (ok && text.charAt(0) === Contract.WIRE.RESPONSE_MARKER) {
+    response = true;
+    text = text.slice(1);
+  }
+  Pebble.sendAppMessage({ RESULT: ok ? Contract.WIRE.RESULT_OK : Contract.WIRE.RESULT_FAIL, MESSAGE: Contract.clipBytes(text, Contract.WIRE.MESSAGE_MAX), RESPONSE: response ? 1 : 0 }, function () {}, function () {
     console.error('Could not reply to the watch.');
   });
 }

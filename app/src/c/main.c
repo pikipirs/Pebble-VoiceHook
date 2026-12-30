@@ -3,6 +3,7 @@
 // Launched from a Quick Launch button, it starts dictating at once and closes after the confirmation.
 // The app closes by itself after a minute with nothing happening.
 #include <pebble.h>
+#include <string.h>
 #include "contract.h"
 
 #define DICTATION_BUFFER 512
@@ -440,7 +441,7 @@ static void prv_reset(void *data) {
   prv_back_to_idle();
 }
 
-static void prv_show(State state, const char *text) {
+static void prv_show_with(State state, const char *text, bool response) {
   prv_activity();
   prv_cancel(&s_timeout_timer);
   prv_cancel(&s_reset_timer);
@@ -459,6 +460,12 @@ static void prv_show(State state, const char *text) {
     prv_restart_clock();
     s_frame_timer = app_timer_register(FRAME_MS, prv_frame, NULL);
     int show_ms = s_anim_ms + 700;
+    if (response) {
+      // A server reply can be a sentence; leave it up long enough to read (about 3s plus 30ms a character).
+      int text_ms = 3000 + 30 * (int)strlen(text ? text : "");
+      if (text_ms > 7000) text_ms = 7000;
+      if (text_ms > show_ms) show_ms = text_ms;
+    }
 #if defined(SCREENSHOT_MODE)
     show_ms = 50000;
 #endif
@@ -468,6 +475,10 @@ static void prv_show(State state, const char *text) {
     s_frame_timer = app_timer_register(FRAME_MS, prv_frame, NULL);
   }
   layer_mark_dirty(s_canvas);
+}
+
+static void prv_show(State state, const char *text) {
+  prv_show_with(state, text, false);
 }
 
 static void prv_timed_out(void *data) {
@@ -515,6 +526,7 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
   }
   Tuple *result = dict_find(iter, MESSAGE_KEY_RESULT);
   Tuple *message = dict_find(iter, MESSAGE_KEY_MESSAGE);
+  Tuple *response = dict_find(iter, MESSAGE_KEY_RESPONSE);
   if (!result) return;
 #if defined(SCREENSHOT_MODE)
   if (result->value->int32 >= 100) {
@@ -530,7 +542,8 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     return;
   }
 #endif
-  prv_show(result->value->int32 == RESULT_OK ? StateOk : StateFail, message ? message->value->cstring : "");
+  prv_show_with(result->value->int32 == RESULT_OK ? StateOk : StateFail, message ? message->value->cstring : "",
+                response && response->value->int32 != 0);
 }
 
 static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
