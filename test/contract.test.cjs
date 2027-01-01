@@ -101,6 +101,12 @@ test('the relay only reads keys the contract declares', () => {
   for (const key of used) assert.ok(Contract.WIRE.KEYS.includes(key), key);
 });
 
+test('the watch remembers the skip-confirmation setting across launches', () => {
+  const main = fs.readFileSync(path.join(root, 'app/src/c/main.c'), 'utf8');
+  assert.match(main, /persist_read_bool\(PersistSkipConfirmation\)/);
+  assert.match(main, /persist_write_bool\(PersistSkipConfirmation, s_skip_confirmation\)/);
+});
+
 test('the watch code uses the generated constants, not slot numbers', () => {
   const main = fs.readFileSync(path.join(root, 'app/src/c/main.c'), 'utf8');
   assert.match(main, /#include "contract\.h"/);

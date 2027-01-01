@@ -26,7 +26,7 @@
 #define ICON_MESSAGE_GAP 2
 #define MESSAGE_LINE_H 28   // one line of the large message font
 
-enum { PersistUpLabel = 1, PersistDownLabel = 2 };
+enum { PersistUpLabel = 1, PersistDownLabel = 2, PersistSkipConfirmation = 3 };
 
 // Store screenshots only (SCREENSHOT_MODE=1 pebble build): a RESULT of 10 + n shows confirmation icon n and keeps
 // it on screen, so tools/capture-screenshots.sh can photograph each one at rest. Normal builds never define it.
@@ -523,7 +523,11 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     s_setup_needed = configured->value->int32 == 0;
     layer_mark_dirty(s_canvas);
   }
-  if (skip) s_skip_confirmation = skip->value->int32 != 0;
+  if (skip) {
+    s_skip_confirmation = skip->value->int32 != 0;
+    // Remember it so the first note after the watchapp has been unloaded still skips the dialog.
+    persist_write_bool(PersistSkipConfirmation, s_skip_confirmation);
+  }
   if (up || down) {
     prv_store_label(up, s_up_label, PersistUpLabel);
     prv_store_label(down, s_down_label, PersistDownLabel);
@@ -660,6 +664,7 @@ static void prv_init(void) {
   s_quick_launch = launch_reason() == APP_LAUNCH_QUICK_LAUNCH;
   if (persist_exists(PersistUpLabel)) persist_read_string(PersistUpLabel, s_up_label, LABEL_MAX);
   if (persist_exists(PersistDownLabel)) persist_read_string(PersistDownLabel, s_down_label, LABEL_MAX);
+  if (persist_exists(PersistSkipConfirmation)) s_skip_confirmation = persist_read_bool(PersistSkipConfirmation);
 
   app_message_register_inbox_received(prv_inbox_received);
   app_message_register_outbox_failed(prv_outbox_failed);
